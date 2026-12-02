@@ -1,0 +1,53 @@
+#!/bin/bash
+# Your self-check, and exactly what the harness runs at the end: cuts mask.patch, test.patch and solution.patch from
+# codebase/ (the test files listed in status.json make test.patch; the B tests your mask edited or deleted are listed in
+# restored.txt and come back for grading; the repository paths clean.txt lists stay out of the patches), lists the code
+# your mask removes and the files it changes (G3 looks for both in the environment), replays G1-G5 the way the task is
+# used (setup.sh and the deletions of clean.txt in a container of the B image, as the task image is built; the rest in
+# a container of that result, with the network as the verifier has it), then G6: the task built as it ships and graded
+# by its own verifier with the reference solution (final.sh, with the harness's copies of what it ships, written below).
+# Logs and reports are under check/; the delivery checks the harness also makes come last.
+set -u
+WS="{{ workspace }}"; H="{{ harness }}"
+cd "$WS" || exit 125
+GRADER=$(mktemp); KIT=$(mktemp -d)
+cat > "$GRADER" <<'PY'
+{{ grader_source }}
+PY
+cat > "$KIT/final.sh" <<'__SYNTH_KIT__'
+{{ final_source }}
+__SYNTH_KIT__
+cat > "$KIT/build_task_image.sh" <<'__SYNTH_KIT__'
+{{ image_source }}
+__SYNTH_KIT__
+cat > "$KIT/verify.sh" <<'__SYNTH_KIT__'
+{{ verify_source }}
+__SYNTH_KIT__
+cat > "$KIT/solve.sh" <<'__SYNTH_KIT__'
+{{ solve_source }}
+__SYNTH_KIT__
+cat > "$KIT/clean.py" <<'__SYNTH_KIT__'
+{{ clean_source }}
+__SYNTH_KIT__
+cat > "$KIT/rebuild.sh" <<'__SYNTH_KIT__'
+{{ rebuild_source }}
+__SYNTH_KIT__
+cat > "$KIT/collect.sh" <<'__SYNTH_KIT__'
+{{ collect_source }}
+__SYNTH_KIT__
+python3 "$GRADER" split "$WS" || { python3 "$GRADER" delivery "$WS"; rm -rf "$GRADER" "$KIT"; exit 1; }
+rm -rf check && mkdir check && chmod 777 check
+python3 "$GRADER" answers "$WS/mask.patch" "$WS/codebase" "{{ from_sha }}" "{{ to_sha or 'HEAD' }}" > check/answers.json 2> check/answers.err \
+    || echo '{"error": "the code the mask removes could not be listed"}' > check/answers.json
+echo "{{ repository }}" > check/repo.txt
+TAG={{ image_tag }}-check-$RANDOM; NAME={{ container }}-check-$RANDOM; LIMITS="--memory {{ memory }} --memory-swap {{ memory }}"
+docker run --name $NAME $LIMITS -v "$WS":/workspace:ro -v "$H":/harness:ro -v "$WS/check":/out {{ image_tag }} bash /harness/gate.sh setup > check/container.log 2>&1
+docker commit $NAME $TAG > /dev/null 2>&1; docker rm -f $NAME > /dev/null 2>&1
+docker run --rm --name $NAME-rest $LIMITS -v "$WS":/workspace:ro -v "$H":/harness:ro -v "$WS/check":/out $TAG bash /harness/gate.sh rest >> check/container.log 2>&1
+docker rmi -f $TAG > /dev/null 2>&1
+python3 "$GRADER" settle "$WS" "$WS/check" {{ min_tests }} > check/settle.txt && \
+    WS="$WS" H="$KIT" OUT="$WS/check" IMAGE={{ image_tag }} NAME={{ container }}-final-$RANDOM TAG={{ image_tag }}-final-$RANDOM GRADER="$GRADER" \
+    MIN_TESTS={{ min_tests }} LIMITS="$LIMITS" TIMEOUT={{ verifier_timeout }} bash "$KIT/final.sh" && cat check/final/steps.txt >> check/settle.txt
+python3 "$GRADER" delivery "$WS" >> check/settle.txt
+tee check_logs.txt < check/settle.txt
+rm -rf "$GRADER" "$KIT"

@@ -1,0 +1,30 @@
+
+## Test files
+`test_files.txt` lists every test file this version transition touched (from the A..B diff) that exists at B.{% if listed is defined and not listed %} Here the list starts empty: fill it with existing test files that exercise the source changed in `changes.jsonl`.{% endif %} The environment must be able to run them. If a change in `changes.jsonl` has no test in the list, you may add existing test files that cover it, one repository-relative path per line; keep additions few. The list holds at most {{ max_test_files }} paths.
+
+## run_tests.sh and rebuild.sh
+`run_tests.sh` is a template: fill in `run_one`, which runs the tests of one file and returns their exit code. Keep the loop and its `CHAIN_TEST <path> EXIT <code>` lines unchanged. When the framework's smallest unit is larger than a file (a Go package, a Rust crate or test target), run the unit that contains the file.
+`rebuild.sh` builds the project from the source in `/testbed` as it is: everything the tests need beyond the source itself (compile, bundle, generate, reinstall). It runs without network, both on a fresh container of your image, which holds no build output, and again after the source is edited. Leave only the shebang when the tests run straight from the source.
+Both scripts are run by the harness inside a container of your image, as the final check below does, with `/testbed` as the working directory; they never run on the host. Neither may call `docker`: a rebuild written as `docker exec` into your test container works once for you and fails for everyone after you.
+
+## Build and final check
+```bash
+docker build --platform={{ docker_platform }} -t {{ image_tag }} - < Dockerfile
+```
+After the last build, run the final check from the workspace: `bash check.sh`. Do not edit it. It runs `rebuild.sh` in a fresh container of your image without network, as the solver builds, commits that container, and runs `run_tests.sh` on every listed file in a container of the result with the network, as the verifier grades; it writes `rebuild_logs.txt` and `test_logs.txt`. When it or any other long command runs in the background, check its log every minute or two and go on as soon as it finishes; never sleep for a long fixed time.
+
+`rebuild.sh` must exit 0 without network, and every listed file must produce its `CHAIN_TEST` line. A file may fail only for a cause outside the environment: it calls a live external service (a public API or website, a cloud endpoint, a chain node), targets another platform, or fails upstream at B. A file that downloads something while it runs (a model, a dataset, a fixture, a package, a browser) has no such cause, even when it passes here: download that in the Dockerfile. Import errors, collection errors and build errors mean the environment is not finished.
+
+## status.json
+```json
+{"finished": true, "tests_run": 12, "tests_passed": 11, "failed": {"tests/test_s3.py": "needs a real S3 endpoint"}, "reason": ""}
+```
+`tests_run` counts the `CHAIN_TEST` lines of `test_logs.txt`, `tests_passed` those with `EXIT 0`; `failed` names every other file with its cause. When you stop without a working environment, write `"finished": false` and the blocker in `reason`.
+
+Keep the image `{{ image_tag }}` you validated last. The harness runs the same check on exactly that image and records its own results; it also inspects the image and rejects build output or a copy of the project left in it. Then it archives the image and removes it.
+{% if error %}
+
+## Correct the previous attempt
+The harness rejected the delivery: {{ error }}
+The files of that attempt are still here. Fix the cause, rerun the final check when the image or the scripts changed, and update `status.json`.
+{% endif %}

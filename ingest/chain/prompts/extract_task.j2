@@ -1,0 +1,27 @@
+# Extract the changes of {{ repository }}
+
+Inputs: `note.md` (the release notes) and `codebase/` (version B with its git history).
+
+## Version context
+- A: `{{ from_revision }}`
+- B: `{{ revision }}`
+{% if shallow %}
+- The clone is shallow. Missing history is not evidence: state the uncertainty in `extend` instead of guessing.
+{% endif %}
+
+## Output
+Write `changes.jsonl` in this workspace, one JSON object per line, fields in this order:
+```json
+{"id": "change_1", "original": "verbatim passage from note.md", "extend": "what changed, from inspected evidence", "github": ["1234"], "type": ["feature"]}
+```
+`id` runs `change_1`, `change_2`, ... Before finishing, parse every line as JSON and check the five fields.
+Close your final message with the newly discovered IDs, their commit SHAs and the item each belongs to.
+{% if errors %}
+
+## Correct the previous output
+The harness rejected `changes.jsonl`:
+{% for error in errors %}
+- {{ error }}
+{% endfor %}
+Fix these entries in the existing file and keep the valid ones. Recheck JSON, sequential IDs, the five fields and that every GitHub reference is reachable.
+{% endif %}

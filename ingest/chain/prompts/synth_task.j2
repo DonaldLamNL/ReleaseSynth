@@ -1,0 +1,36 @@
+# Make a task from one change of {{ repository }} {{ from_tag }} → {{ to_tag }}
+
+- Repository: https://github.com/{{ repository }}; version B is `{{ to_tag }}`, commit `{{ to_sha }}`.
+- The change: {{ change.original | trim }}
+{% if change.extend %}- What the code shows: {{ change.extend | trim }}
+{% endif %}
+- Its files, from file-level matching: {{ source_files | join(', ') }}{% if test_files %}; tests: {{ test_files | join(', ') }}{% endif %}.
+- `code.diff` and `test.diff`: the A..B diff of those files, source and tests apart; hunks of other changes are in them too.
+- The environment: built by an agent, which ran {{ build_run }} test file(s) at B, {{ build_passed }} passing. `reference/run_tests.sh` and `reference/rebuild.sh` are what it used to run and rebuild; take from them what `test.sh` needs.
+
+## Deliver
+
+1. **`codebase/`** with the change removed and the hidden tests added: new test files at the repository's test paths, `test.sh` at the repository root (`codebase/test.sh`, not the workspace). The harness cuts `mask.patch` (your edits and deletions of existing files) and `test.patch` (the files listed in `status.json`) from this tree; `solution.patch` is the mask reverted without the test files. A new test file that is not listed would stay in the solver's tree: list it or remove it.
+2. **`instruction.md`**: a short request as in rule 4. Before you finish, reread it as the solver: cut every sentence that says how to build it, but keep the compatibility requirements of the restored B tests, and make sure everything the hidden tests and the restored B tests rely on is there.
+3. **`setup.sh`** when the environment needs it; leave it as delivered otherwise.
+4. **`clean.txt`**: the copies of the change's code to delete from the environment (rule 6); leave it as delivered when G3 finds nothing or none of its findings is a leak.
+5. **`status.json`**: `{"finished": true, "reason": "", "tests": ["tests/test_<feature>.py", "test.sh"], "coverage": [{"behaviour": "<a core behaviour of the change>", "tests": ["<full test ids from the report>"], "reason": ""}]}`. `tests` lists every new test file and fixture, plus `test.sh`. `coverage` maps each core behaviour of the original change to the fail-to-pass ids that check it, hidden or restored, as the report under `check/` names them; it is for reviewers, not the solver, and the harness checks it: a behaviour that cites tests cites at least one fail-to-pass id, and every cited id is graded. A core behaviour that is not removed by the mask or not checked by a fail-to-pass id is a blocker: write `finished: false` with the reason. An implementation detail left untested is fine; say why in that entry's `reason`. `finished: false` with the blocker in `reason` whenever you stop short.
+
+## Check
+
+`bash check.sh` cuts the patches and replays in a fresh container of the B image, as the harness does again after you:
+
+- **G1 environment**: `setup.sh` (exit 0, tracked files untouched, `python3` present), then the deletions of `clean.txt`.
+- **G2 mask**: `mask.patch` applies and the masked project builds; `test.patch` (your hidden tests and `test.sh`) applies; the existing tests that passed at B and that your mask left alone all pass (one that fails is a test of the task left unmasked, or a broken mask).
+- **G3 leak**: the environment, as the task image holds it, is scanned for the code your mask removes: installed packages, package caches, other checkouts, and tracked files your mask left alone. It compares every removed line, short ones included, and every file your mask changes as a whole. A finding is a byte-identical copy of a file your mask changes, a file holding 1,000 or more characters of one masked file's removed code in one stretch, or at least 100 characters that make 30% of it (lines A already had do not count), and every other clone of the repository. A finding is not a verdict: judge each one. A real copy of the change's code goes in `clean.txt` (a source or doc file of the repository is the mask's to change instead); an identical copy always has to go. Anything else (a library the project ported the code from, a dependency a bundle includes, a clone pinned at an old version) goes in `status.json` as `"env_leaks": [{"path": "<the path G3 shows>", "reason": "..."}]` and is kept for review; the reason is evidence: the package or source the file comes from, its version, and why its content is not the change's code. The project's own code at a version newer than A is always a leak. G3 passes once every finding is answered, and the instruction quotes no removed line of 40 or more characters; a mask that removes none of the change's own code fails it.
+- **G4 tests on the masked tree**: the B tests your mask edited or deleted come back unchanged (`restored.txt`), then your hidden tests run (`test.sh new`; its report holds only their ids) and each restored test file runs on its own (`test.sh base <file>`; helpers and fixtures come back but do not run).
+- **G5 tests with the solution**: `solution.patch` applied, the project builds and your hidden tests all pass; the restored and existing tests run again. Hidden and restored test ids that pass with the solution and never passed on the masked tree are the fail-to-pass set, at least {{ min_tests }} together, and `coverage` is checked against it. Existing and restored tests that fail or are skipped with the solution are not graded; tests that pass in both runs are pass-to-pass. A dropped test points at the environment first: fix `setup.sh` or `clean.txt` until it passes again, and leave it dropped only when it fails in the B image too.
+- **G6 the task as it ships**: the harness builds the task image as `environment/Dockerfile` does, commits the reference solution as a solver's work is collected, and runs the task's own verifier in a fresh container with the verifier's network, CPUs, memory and time limit: every graded id must pass.
+
+The replay runs online, as the verifier grades; only the solver works offline. Logs and reports of the last run are under `check/`.
+{% if error %}
+
+## Correct the previous attempt
+The harness rejected the delivery: {{ error }}
+Your files are still here. Fix the cause, run `bash check.sh` again, and update `status.json`.
+{% endif %}

@@ -1,0 +1,5 @@
+# Build the environment of {{ repository }} at {{ to_version }}
+
+- Repository: https://github.com/{{ repository }}
+- Version B: `{{ to_tag }}`, commit `{{ to_sha }}` ({{ to_date }}). Version A was `{{ from_tag }}`.
+- Inputs: `codebase/` (checkout of B), `changes.jsonl` (what this transition changed), `test_files.txt`, `check.sh` (the final check), `run_tests.sh` (template){% if reference %}, `reference.Dockerfile`{% endif %}.

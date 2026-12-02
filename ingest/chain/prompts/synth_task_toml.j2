@@ -1,0 +1,35 @@
+schema_version = "1.3"
+artifacts = ["/logs/artifacts/model.patch"]
+
+[task]
+name = "ingest-chain/{{ task_name }}"
+description = ""
+
+[metadata]
+task_id = "{{ task_name }}"
+instance_id = "{{ instance_id }}"
+change_id = "{{ change_id }}"
+language = "{{ language }}"
+repository_url = "https://github.com/{{ repository }}"
+upstream_commit = "{{ to_sha }}"
+base_commit_hash = "root"   # the task image's single commit; see [[verifier.collect]]
+
+[verifier]
+network_mode = "public"   # grading runs online; only the solver is offline
+environment_mode = "separate"
+timeout_sec = {{ verifier_timeout }}.0
+
+[[verifier.collect]]
+command = {{ collect }}
+timeout_sec = 300.0
+
+[agent]
+network_mode = "no-network"
+timeout_sec = 10800.0
+
+[environment]
+build_timeout_sec = 1800.0
+os = "linux"
+cpus = {{ cpus }}
+memory_mb = {{ memory_mb }}
+storage_mb = 20480

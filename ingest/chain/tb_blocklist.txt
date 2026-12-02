@@ -1,0 +1,12 @@
+# Repositories of software that Terminal-Bench tasks use: never collected. owner/name, lowercase.
+bvlc/caffe
+pov-ray/povray
+absint/compcert
+klee/klee
+stp/stp
+spocknots/pyknotid
+danini/magsac
+amusecode/amuse
+apache/hadoop
+jupyter/notebook
+pypiserver/pypiserver

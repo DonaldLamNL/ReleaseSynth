@@ -1,0 +1,6 @@
+# The task image: the B environment with the agent's setup, the leaks of clean.txt deleted, the change removed, and the
+# history cut at that state (build_task_image.sh; the gate's last step G6 builds it the same way).
+FROM {{ image }}
+COPY setup.sh clean.txt clean.py mask.patch build_task_image.sh /tmp/synth/
+RUN bash /tmp/synth/build_task_image.sh
+WORKDIR /testbed

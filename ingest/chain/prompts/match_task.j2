@@ -1,0 +1,24 @@
+# Match this batch of changed files
+
+Inputs: `changes.jsonl`, `changes.diff`, `codebase/`.
+
+## Version context
+- A: `{{ from_sha }}`
+- B: `{{ to_sha }}`
+
+## Output
+Write `matching.jsonl`, one JSON object per line:
+```jsonl
+{"id":"change_1","files":["src/a.py","src/b.py"]}
+{"id":"change_2","files":["src/b.py","tests/test_b.py"]}
+{"id":"unmatched","files":["src/other.py"]}
+```
+Allowed paths for this batch (JSON): {{ files }}
+
+Before finishing, parse every line with `json.loads` and check the IDs, the exact allowed paths, duplicates, that every allowed path is covered, and that no path is both matched and unmatched.
+{% if error %}
+
+## Correct the previous attempt
+The harness rejected the previous output: {{ error }}
+If `matching.jsonl` exists here it is that invalid output. Correct it from the original inputs, then validate it again.
+{% endif %}
