@@ -1,9 +1,5 @@
 # ReleaseSynth: Scaling Data from Software Evolution for Long-Horizon Coding Agents
 
-[Paper](https://arxiv.org/abs/2612.01824)
-
-**Man Ho Lam, Chaozheng Wang, Zongjie Li, Ting Peng, Yulun Wu, Hange Liu, Jen-tse Huang, Terry Yue Zhuo, and Michael R. Lyu**
-
 ![ReleaseSynth overview](Overview.png)
 
 ## 🧠 Introduction
